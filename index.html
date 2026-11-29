@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atomic Electron Clouds</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm classroom demo, clear enough to project to the back row
+   IDEA: a lab view of the atom, filled in one orbital at a time, chosen from periodic-table tiles
+   PICTURE: a large rotating 3D probability cloud with sphere / dumbbell boundary wireframes
+   COLOUR and TYPE: dark stage; amber 1s, teal 2s, rose 2p, blue 3s, lime 3p; Atkinson Hyperlegible
+   LAYOUT: element tiles, then stage big, step controls under it, explanation + diagrams beside */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f8,#0f1215);--card:light-dark(#ffffff,#171b20);--ink:light-dark(#14181c,#e9edf1);--mute:light-dark(#5a636d,#9aa4ae);--line:light-dark(#dde1e5,#2a3038);--stage:#0b0e12}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,14px) 40px}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 16px;max-width:72ch}
+.els{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.els button{width:74px;height:74px;padding:6px;display:grid;grid-template-rows:auto 1fr auto;text-align:left;border-radius:10px;line-height:1}
+.els b{font-size:26px;align-self:center}
+.els small{font-size:11px;color:var(--mute)}
+.els .z{font-size:12px}
+.els button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.els button[aria-pressed=true] small{color:inherit;opacity:.75}
+@media(max-width:600px){.els button{width:calc(25% - 6px);height:64px}.els b{font-size:22px}}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:var(--stage);border-radius:18px;overflow:hidden;height:min(68vh,620px);min-height:380px;touch-action:none;cursor:grab}
+.stage:active{cursor:grabbing}
+@media(max-width:600px){.stage{height:auto;aspect-ratio:1/1;min-height:0}.note{display:none}}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.legend{position:absolute;left:14px;top:12px;right:14px;display:flex;flex-wrap:wrap;gap:4px 14px;color:#cfd6dd;font-size:14px;pointer-events:none}
+.legend span{display:flex;align-items:center;gap:6px;transition:opacity .4s}
+.legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.legend i.ghost{background:none;border:1.5px dashed #8a949e}
+.note{position:absolute;right:12px;bottom:10px;color:#7d8791;font-size:13px;pointer-events:none}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #38c9b7;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#next{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.steps button{padding:0 12px;font-weight:700}
+.steps button[aria-pressed=true]{border-width:2px;border-color:currentColor}
+.toggles{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px;color:var(--mute);font-size:15px;align-items:center}
+.toggles label{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
+.toggles input[type=checkbox]{width:20px;height:20px;accent-color:#38c9b7}
+.toggles input[type=range]{width:130px;accent-color:#38c9b7}
+.panel{display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.card h2{font-size:22px;line-height:1.15;margin:0 0 8px}
+.card h3{font-size:16px;margin:0 0 10px;color:var(--mute);font-weight:700}
+.card p{margin:0 0 8px}
+.cfg{font-size:26px;font-weight:700;margin:0;display:flex;flex-wrap:wrap;gap:0 .45em}
+.cfg span{transition:opacity .4s;opacity:.18}.cfg span.on{opacity:1}
+sup{font-size:.6em}
+.ladder{display:grid;gap:10px}
+.lvl{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:10px}
+.lvl b{font-size:18px}
+.boxes{display:flex;gap:6px}
+.box{width:48px;height:44px;border:2px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;gap:2px;font-size:23px;font-weight:700;line-height:1;transition:border-color .4s,box-shadow .3s}
+.box span{opacity:0;transform:translateY(-10px);transition:opacity .35s,transform .35s;width:.6em;text-align:center}
+.box span.on{opacity:1;transform:none}
+.box.now{box-shadow:0 0 0 5px var(--glow)}
+.rule{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:light-dark(#f1f3f5,#20252b);font-size:15px;min-height:3.4em}
+.rule b{display:block;font-size:13px;color:var(--mute)}
+.keys{display:grid;gap:4px;font-size:14px;color:var(--mute);margin:10px 0 0}
+.keys strong{color:var(--ink)}
+.fillbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fillbtns button{min-height:40px;font-size:15px;padding:0 14px}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.dist{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:2.6em minmax(0,1fr) 4.4em;align-items:center;gap:10px;font-size:15px}
+.track{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.bar{height:100%;width:0;border-radius:7px;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.val{text-align:right;white-space:nowrap;font-weight:700;transition:opacity .4s}
+@media(prefers-reduced-motion:reduce){.bar,.box,.cfg span,.legend span{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Where do an atom's electrons live?</h1>
+  <p class="sub">Pick an element, then add its electrons one orbital at a time. Watch how the energy level (1, 2, 3) and the orbital type (s or p) change the size and shape of the space the electrons occupy. Drag the atom to turn it, and use the zoom slider to look at the inner levels.</p>
+
+  <div class="els" role="group" aria-label="Choose an element" id="els"></div>
+
+  <div class="grid">
+    <div>
+      <div class="stage" id="stage">
+        <canvas id="atom" aria-label="Rotating 3D electron cloud model of the selected atom"></canvas>
+        <div class="legend" id="legend"></div>
+        <div class="note">Nucleus enlarged so it can be seen</div>
+      </div>
+      <div class="controls">
+        <button id="back">Back</button>
+        <button id="next">Next</button>
+        <div class="steps" role="group" aria-label="Jump to orbital" id="steps"></div>
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="tBord" checked><span>Show orbital borders</span></label>
+        <label><input type="checkbox" id="tFade" checked><span>Dim earlier electrons</span></label>
+        <label><input type="checkbox" id="tDots" checked><span>Electron "snapshots"</span></label>
+        <label><input type="checkbox" id="tSpin" checked><span>Auto-rotate</span></label>
+        <label>Zoom <input type="range" id="zoom" min="1" max="8" step="0.1" value="1" aria-label="Zoom"></label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="card" aria-live="polite">
+        <h2 id="sTitle"></h2>
+        <p id="sText"></p>
+        <p class="hint" id="sAsk"></p>
+      </div>
+      <div class="card">
+        <h3>Electron configuration</h3>
+        <p class="cfg" id="cfg"></p>
+      </div>
+      <div class="card">
+        <h3>Orbital diagram (higher = more energy)</h3>
+        <div class="ladder" id="ladder"></div>
+        <p class="rule" aria-live="polite" id="rule"></p>
+        <div class="fillbtns"><button id="fillAll">Fill the whole atom</button><button id="replay">Replay this step</button></div>
+        <p class="keys"><span><strong>Aufbau principle:</strong> electrons fill the lowest-energy orbital available first.</span><span><strong>Hund's rule:</strong> within p, electrons take an empty orbital, all spinning the same way, before any pair up.</span></p>
+      </div>
+      <div class="card">
+        <h3>Average distance from the nucleus</h3>
+        <div class="dist" id="dist"></div>
+        <p class="hint" id="distHint"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+// Average orbital radii in pm (Hartree–Fock calculations; H is exact)
+const EL=[
+ {s:'H', n:'Hydrogen',Z:1, N:0, sub:[['1s',1]],r:{'1s':79.4}},
+ {s:'He',n:'Helium',  Z:2, N:2, sub:[['1s',2]],r:{'1s':49.1}},
+ {s:'Li',n:'Lithium', Z:3, N:4, sub:[['1s',2],['2s',1]],r:{'1s':30.3,'2s':205}},
+ {s:'Be',n:'Beryllium',Z:4,N:5, sub:[['1s',2],['2s',2]],r:{'1s':22.0,'2s':140.2}},
+ {s:'B', n:'Boron',   Z:5, N:6, sub:[['1s',2],['2s',2],['2p',1]],r:{'1s':17.2,'2s':104.6,'2p':116.8}},
+ {s:'C', n:'Carbon',  Z:6, N:6, sub:[['1s',2],['2s',2],['2p',2]],r:{'1s':14.2,'2s':84.1,'2p':90.8}},
+ {s:'N', n:'Nitrogen',Z:7, N:7, sub:[['1s',2],['2s',2],['2p',3]],r:{'1s':12.1,'2s':70.5,'2p':74.6}},
+ {s:'O', n:'Oxygen',  Z:8, N:8, sub:[['1s',2],['2s',2],['2p',4]],r:{'1s':10.5,'2s':60.4,'2p':65.4}},
+ {s:'F', n:'Fluorine',Z:9, N:10,sub:[['1s',2],['2s',2],['2p',5]],r:{'1s':9.3,'2s':53.0,'2p':57.4}},
+ {s:'Ne',n:'Neon',    Z:10,N:10,sub:[['1s',2],['2s',2],['2p',6]],r:{'1s':8.4,'2s':47.2,'2p':51.1}},
+ {s:'Na',n:'Sodium',  Z:11,N:12,sub:[['1s',2],['2s',2],['2p',6],['3s',1]],r:{'1s':7.6,'2s':41.2,'2p':42.3,'3s':222.7}},
+ {s:'Mg',n:'Magnesium',Z:12,N:12,sub:[['1s',2],['2s',2],['2p',6],['3s',2]],r:{'1s':6.9,'2s':36.5,'2p':36.2,'3s':172.2}},
+ {s:'Al',n:'Aluminum',Z:13,N:14,sub:[['1s',2],['2s',2],['2p',6],['3s',2],['3p',1]],r:{'1s':6.4,'2s':32.8,'2p':31.8,'3s':137.5,'3p':182.6}}
+];
+const COL={'1s':'255,184,77','2s':'56,201,183','2p':'255,94,138','3s':'90,169,255','3p':'182,227,90'};
+const css=k=>`rgb(${COL[k]})`;
+const word=['zero','one','two','three','four','five','six'];
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cv=$('atom'),ctx=cv.getContext('2d'),stage=$('stage');
+let W=1,H=1,dpr=1;
+function size(){dpr=Math.min(window.devicePixelRatio||1,2);W=cv.clientWidth||1;H=cv.clientHeight||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+const ro=new ResizeObserver(size);ro.observe(cv);size();
+
+// ---- sampling hydrogen-like clouds, each normalised to an average radius of 1
+const ex=()=>-Math.log(1-Math.random());
+function dir(){const u=2*Math.random()-1,p=2*Math.PI*Math.random(),s=Math.sqrt(1-u*u);return [s*Math.cos(p),s*Math.sin(p),u]}
+function rej(f,max){let m=0;for(let r=0;r<max;r+=.01)m=Math.max(m,f(r));return()=>{for(;;){const r=Math.random()*max;if(Math.random()*m<f(r))return r}}}
+const R2s=rej(r=>r*r*(2-r)**2*Math.exp(-r),22),R3s=rej(r=>r*r*(27-18*r+2*r*r)**2*Math.exp(-2*r/3),45),R3p=rej(r=>r**4*(6-r)**2*Math.exp(-2*r/3),45);
+const radial={'1s':()=>(ex()+ex()+ex())/3,'2s':()=>R2s()/6,'3s':()=>R3s()/13.5,'2p':()=>(ex()+ex()+ex()+ex()+ex())/5,'3p':()=>R3p()/12.5};
+function pdir(){for(;;){const d=dir();if(Math.random()<d[2]*d[2])return d}}
+const AX=[[1,0,0],[0,1,0],[0,0,1]],AXN=['x','y','z'];
+function orient(d,ax){const [a,b,c]=d;return ax===0?[c,a,b]:ax===1?[a,c,b]:[a,b,c]}
+
+// ---- p boundary profile (contour of a p orbital wavefunction), tip normalised to 1
+const prof=(()=>{const f=r=>r*Math.exp(-r/2),c=9*Math.exp(-4.5),tm=Math.acos(c/(2/Math.E))*.999,out=[],inn=[];
+ const bis=(t,lo,hi,inc)=>{for(let k=0;k<50;k++){const m=(lo+hi)/2;((f(m)<t)===inc)?lo=m:hi=m}return(lo+hi)/2};
+ for(let i=0;i<=40;i++){const th=tm*i/40,t=c/Math.cos(th),ro_=bis(t,2,60,false),ri=bis(t,0,2,true);
+  out.push([ro_*Math.cos(th)/9,ro_*Math.sin(th)/9]);inn.push([ri*Math.cos(th)/9,ri*Math.sin(th)/9])}
+ return {out,loop:out.concat(inn.reverse())}})();
+
+let el=EL[3],layers=[],step=0,yaw=.5,pitch=.35,spin=true,drag=null,zoom=1,outerR=1;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduce){$('tSpin').checked=false;spin=false}
+$('tSpin').onchange=e=>spin=e.target.checked;
+$('zoom').oninput=e=>zoom=+e.target.value;
+
+function pOcc(k){const o=[0,0,0];for(let i=0;i<k;i++)o[i%3]++;return o}
+function q90(pts){const r=pts.map(p=>Math.hypot(p[0],p[1],p[2])).sort((a,b)=>a-b);return r[Math.floor(r.length*.9)]}
+let nuc=[];
+function build(){
+ layers=[];
+ el.sub.forEach(([k,e],i)=>{const R=el.r[k],rad=radial[k];
+  if(k[1]==='s'){const pts=Array.from({length:k==='1s'?1300:2200},()=>dir().map(v=>v*rad()*R));
+   layers.push({i,k,kind:'s',pts,e,a:e===1?.32:.45,q:q90(pts)})}
+  else pOcc(e).forEach((o,ax)=>{const pts=Array.from({length:o?2200:500},()=>{const r=rad()*R;return orient(pdir(),ax).map(v=>v*r)});
+   layers.push({i,k,kind:'p',ax,pts,e:o,a:o===0?.08:o===1?.5:.62,q:q90(pts),ghost:!o})})});
+ layers.forEach(L=>{L.vis=0;L.dots=Array.from({length:L.e},()=>({i:0,t:0}))});
+ outerR=Math.max(...layers.map(L=>L.q))*1.05;
+ // nucleus: protons and neutrons packed on a spiral
+ const n=el.Z+el.N;nuc=[];
+ for(let j=0;j<n;j++){const y=n===1?0:1-2*(j+.5)/n,s=Math.sqrt(1-y*y),t=j*2.39996,rr=n===1?0:Math.cbrt((j+.5)/n);
+  nuc.push({o:[s*Math.cos(t)*rr,y*rr,s*Math.sin(t)*rr],p:Math.floor((j+1)*el.Z/n)>Math.floor(j*el.Z/n)})}
+}
+
+function rot(p){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const X=p[0]*cy+p[2]*sy,Z0=-p[0]*sy+p[2]*cy,Y=p[1]*cp-Z0*sp,Z=p[1]*sp+Z0*cp;return [X,Y,Z]}
+
+stage.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag.x)*.01;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-drag.y)*.01));drag={x:e.clientX,y:e.clientY}});
+const up=()=>drag=null;stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(1,Math.min(8,zoom*(e.deltaY<0?1.1:1/1.1)));$('zoom').value=zoom},{passive:false});
+
+function poly(P,pts,close){ctx.beginPath();pts.forEach((p,j)=>{const q=P(p);j?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])});if(close)ctx.closePath();ctx.stroke()}
+function sphereWire(P,R,S,cx,cy){
+ ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,R*S,0,7);ctx.stroke();
+ ctx.lineWidth=1;const g=ctx.globalAlpha;ctx.globalAlpha=g*.55;
+ for(const la of [-.7,0,.7]){const pts=[];for(let j=0;j<=64;j++){const t=j/64*2*Math.PI;pts.push([R*Math.cos(la)*Math.cos(t),R*Math.sin(la),R*Math.cos(la)*Math.sin(t)])}poly(P,pts,true)}
+ for(const lo of [0,Math.PI/2]){const pts=[];for(let j=0;j<=64;j++){const t=j/64*2*Math.PI;pts.push([R*Math.cos(t)*Math.cos(lo),R*Math.sin(t),R*Math.cos(t)*Math.sin(lo)])}poly(P,pts,true)}
+ ctx.globalAlpha=g}
+// textbook teardrop lobe: r = R·cos²θ, revolved around the orbital's axis
+const lobe=Array.from({length:61},(_,j)=>{const t=-Math.PI/2+Math.PI*j/60,r=Math.cos(t)**2;return [r*Math.cos(t),r*Math.sin(t)]});
+function pWire(P,R,ax){
+ const A=AX[ax],U=AX[(ax+1)%3],V=AX[(ax+2)%3];
+ const pt=(a,b,ph)=>[0,1,2].map(i=>A[i]*a*R+(U[i]*Math.cos(ph)+V[i]*Math.sin(ph))*b*R);
+ ctx.lineWidth=2;
+ for(const sg of [1,-1])for(const ph of [0,Math.PI/2])poly(P,lobe.map(([a,b])=>pt(sg*a,b,ph)),true);
+ const g=ctx.globalAlpha;ctx.globalAlpha=g*.5;ctx.lineWidth=1;
+ for(const sg of [1,-1])for(const t of [.35,.62]){const r=Math.cos(t)**2,a=r*Math.cos(t),b=r*Math.sin(t),pts=[];for(let m=0;m<=40;m++)pts.push(pt(sg*a,b,m/40*2*Math.PI));poly(P,pts,true)}
+ ctx.globalAlpha=g}
+
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(spin&&!drag)yaw+=dt*.25;
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+ ctx.fillStyle='#0b0e12';ctx.fillRect(0,0,W,H);
+ const cx=W/2,cy=H/2+8,S=Math.min(W,H)*.45/outerR*zoom,fade=$('tFade').checked,showDots=$('tDots').checked,bord=$('tBord').checked;
+ const P=p=>{const r=rot(p),f=1/(1+r[2]*S/2200);return [cx+r[0]*S*f,cy-r[1]*S*f]};
+ const cur=el.sub[step][0];
+
+ // axes when p orbitals are visible
+ const pv=Math.max(0,...layers.filter(L=>L.kind==='p').map(L=>L.vis));
+ if(pv>0){const E=outerR*1.15/zoom*1.0;ctx.strokeStyle=`rgba(200,210,220,${.2*pv})`;ctx.lineWidth=1;ctx.fillStyle=`rgba(200,210,220,${.75*pv})`;ctx.font='14px "Atkinson Hyperlegible",sans-serif';
+  AX.forEach((v,i)=>{const L=Math.max(E,outerR*1.1),a=P(v.map(t=>t*L)),b=P(v.map(t=>-t*L));ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.fillText(AXN[i],a[0]+5,a[1]-5)})}
+
+ ctx.globalCompositeOperation='lighter';
+ for(const L of layers){
+  const target=step>=L.i?1:0;L.vis+=(target-L.vis)*Math.min(1,dt*3);if(Math.abs(target-L.vis)<.003)L.vis=target;
+  if(L.vis<=0)continue;
+  const dim=(fade&&L.i<step)?.28:1,a=L.a*L.vis*dim,sc=.55+.45*L.vis;
+  ctx.fillStyle=`rgba(${COL[L.k]},${a})`;
+  for(const p of L.pts){if(!reduce&&Math.random()<.2)continue;const q=P([p[0]*sc,p[1]*sc,p[2]*sc]);ctx.fillRect(q[0],q[1],1.7,1.7)}
+  if(showDots&&L.e){for(const d of L.dots){d.t-=dt;if(d.t<=0){d.i=(Math.random()*L.pts.length)|0;d.t=reduce?1.2:.22}
+   const p=L.pts[d.i],q=P([p[0]*sc,p[1]*sc,p[2]*sc]);
+   ctx.fillStyle=`rgba(${COL[L.k]},${.35*L.vis*dim})`;ctx.beginPath();ctx.arc(q[0],q[1],8,0,7);ctx.fill();
+   ctx.fillStyle=`rgba(255,255,255,${.9*L.vis*dim})`;ctx.beginPath();ctx.arc(q[0],q[1],3.2,0,7);ctx.fill()}}
+ }
+
+ // boundary wireframes for the orbital being shown
+ ctx.globalCompositeOperation='source-over';
+ if(bord)for(const L of layers){if(L.k!==cur||L.vis<=0)continue;const sc=(.55+.45*L.vis);
+  ctx.strokeStyle=L.ghost?'rgb(150,160,172)':css(L.k);ctx.globalAlpha=(L.ghost?.5:.85)*L.vis;ctx.setLineDash(L.ghost?[5,5]:[]);
+  L.kind==='s'?sphereWire(P,L.q*sc,S,cx,cy):pWire(P,L.q*1.02*sc,L.ax)}
+ ctx.setLineDash([]);ctx.globalAlpha=1;
+
+ // nucleus (enlarged; sized relative to the 1s cloud)
+ const r1=layers[0].q*S,Rn=Math.max(4,Math.min(16,r1*.35)),n=nuc.length,nr=n===1?Rn:Math.max(1.8,Rn/Math.cbrt(n)*1.05);
+ nuc.map(q=>{const r=rot(q.o);return {x:cx+r[0]*Rn,y:cy-r[1]*Rn,z:r[2],p:q.p}}).sort((a,b)=>b.z-a.z).forEach(q=>{
+  const g=ctx.createRadialGradient(q.x-nr*.35,q.y-nr*.35,nr*.1,q.x,q.y,nr);
+  g.addColorStop(0,q.p?'#ff9a9a':'#e3e8ee');g.addColorStop(1,q.p?'#c62f3b':'#7c8794');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(q.x,q.y,nr,0,7);ctx.fill()});
+
+ // scale bar
+ const nice=[1,2,5,10,20,50,100,200,500];let sb=nice[0];for(const v of nice)if(v*S<=W*.22)sb=v;
+ const bx=16,by=H-18;ctx.strokeStyle='#c9d1d9';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+sb*S,by);ctx.moveTo(bx,by-5);ctx.lineTo(bx,by+5);ctx.moveTo(bx+sb*S,by-5);ctx.lineTo(bx+sb*S,by+5);ctx.stroke();
+ ctx.fillStyle='#c9d1d9';ctx.font='13px "Atkinson Hyperlegible",sans-serif';ctx.fillText(sb+' pm',bx,by-9);
+ requestAnimationFrame(frame)}
+
+// ---- text
+const pm=v=>Math.round(v)+' pm';
+function stepText(i){
+ const [k,e]=el.sub[i],n=+k[0],R=el.r;
+ if(k==='1s'){
+  const base=el.Z===1?"Hydrogen has just one electron. It sits in the 1s orbital, energy level 1, and its cloud is a sphere centered on the nucleus."
+   :el.Z===2?"Both of helium's electrons share the 1s orbital in energy level 1. Their cloud is a sphere centered on the nucleus."
+   :`${el.n}'s first two electrons fill the 1s orbital in energy level 1. Their cloud is a small, dense sphere that stays close to the nucleus. These electrons have the lowest energy.`;
+  const cmp=el.Z>1?` With ${el.Z} protons pulling on them, this 1s cloud is smaller than hydrogen's (${pm(R['1s'])} vs 79 pm).`:'';
+  return {t:'The 1s electron'+(e>1?'s':''),x:base+cmp,a:el.Z<=2?"Ask: Switch to neon or aluminum. What happens to the size of the 1s cloud, and why?":"Ask: Why might the electrons closest to the nucleus be the hardest to remove?"}}
+ const prev=n===2?'1s':'2s';
+ if(k[1]==='s'){
+  const ratio=R[k]/R[prev];
+  return {t:`The ${k} electron${e>1?'s':''}`,
+   x:`${word[e][0].toUpperCase()+word[e].slice(1)} electron${e>1?'s go':' goes'} into the ${k} orbital, in energy level ${n}. It is still a sphere, but a much bigger one: on average about ${ratio>=1.95?Math.round(ratio):ratio.toFixed(1)} times farther from the nucleus than the ${prev} electrons (${pm(R[k])} vs ${pm(R[prev])}). Look closely for faint inner shells: ${k} electrons sometimes dip in close to the nucleus.`,
+   a:`Ask: ${prev} and ${k} are both spheres. What is different about them?`}}
+ const s=n+'s',o=pOcc(e),empty=o.filter(v=>!v).length,d=R[k]/R[s]-1;
+ const fill=e===6?"All three p orbitals are now full, two electrons each.":e<=3?`Electrons spread out one per p orbital before pairing up${empty?`, so ${word[empty]} p orbital${empty>1?'s stay':' stays'} empty (dashed border)`:''}.`
+  :`Electrons fill each p orbital singly first, then start pairing, so ${word[6-e]} p orbital${6-e>1?'s have':' has'} only one electron.`;
+ const where=d>.04?`On average they sit a little farther from the nucleus than the ${s} electrons (${pm(R[k])} vs ${pm(R[s])})`
+  :`On average they sit at about the same distance as the ${s} electrons (${pm(R[k])} vs ${pm(R[s])}), but they fill a very different shape`;
+ return {t:`The ${k} electron${e>1?'s':''}`,
+  x:`${e>1?`The next ${word[e]} electrons are`:'The next electron is'} also in energy level ${n}, but in p orbitals. Each p orbital is dumbbell-shaped, with two lobes on opposite sides of the nucleus, lined up along the x, y or z axis. ${fill} ${where}, and they have more energy than the ${s} electrons.`,
+  a:`Ask: Which electrons, ${s} or ${k}, would be easier to remove? Use the orbital diagram to explain.`}}
+
+function render(){
+ const st=stepText(step),last=el.sub.length-1;
+ $('sTitle').textContent=`${el.n} · ${st.t}`;$('sText').textContent=st.x;$('sAsk').textContent=st.a;
+ $('next').textContent=step<last?`Add ${el.sub[step+1][0]} electrons`:'Done';$('next').disabled=step===last;$('back').disabled=step===0;
+ document.querySelectorAll('#steps button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.s===step)));
+ document.querySelectorAll('#legend span').forEach(sp=>sp.style.opacity=+sp.dataset.l<=step?1:.25);
+ document.querySelectorAll('#cfg span').forEach(sp=>sp.classList.toggle('on',+sp.dataset.l<=step));
+ document.querySelectorAll('.box').forEach(b=>b.style.borderColor=+b.dataset.l<=step?css(b.dataset.k):'');
+ play();
+ document.querySelectorAll('.bar').forEach(b=>b.style.width=+b.dataset.l<=step?b.dataset.w+'%':'0');
+ document.querySelectorAll('.val').forEach(v=>v.style.opacity=+v.dataset.l<=step?1:.2)}
+
+// ---- electron-by-electron filling of the orbital boxes (aufbau + Hund's rule)
+let seq=[],shown=0,timer=null,auto=false;
+const ord=n=>n===1?'1st':n===2?'2nd':n===3?'3rd':n+'th';
+const target=()=>el.sub.slice(0,step+1).reduce((t,[,e])=>t+e,0);
+function why(j){const q=seq[j],n=j+1,E=`The ${ord(n)} electron`;
+ if(j===0)return `${E} goes into the lowest-energy orbital, 1s.|Aufbau principle`;
+ if(q.first){const pk=el.sub[q.l-1][0];return `${pk} is now full, so ${E.toLowerCase()} goes to the next-lowest energy orbital, ${q.k}.|Aufbau principle`}
+ if(!q.p)return `${E} pairs up with the first one in ${q.k}, spinning the opposite way (↑↓). The orbital is now full.|Two electrons per orbital`;
+ if(q.slot==='u')return `${E} moves into an empty ${q.k} orbital instead of pairing up, spinning the same way as the others.|Hund's rule`;
+ if(q.fullP)return `Every ${q.k} orbital now has one electron, so ${E.toLowerCase()} finally pairs up, spinning the opposite way.|Hund's rule`;
+ return `${E} pairs up in the next ${q.k} orbital, spinning the opposite way.|Hund's rule`}
+function paint(){
+ document.querySelectorAll('.box span').forEach(s=>s.classList.remove('on'));
+ document.querySelectorAll('.box.now').forEach(b=>b.classList.remove('now'));
+ seq.slice(0,shown).forEach(q=>$(`bx-${q.l}-${q.b}`).querySelector('.'+q.slot).classList.add('on'));
+ const r=$('rule');
+ if(!shown){r.innerHTML='<b>Ready</b>Electrons are added one at a time.';return}
+ const q=seq[shown-1];$(`bx-${q.l}-${q.b}`).classList.add('now');
+ const [txt,tag]=why(shown-1).split('|');r.innerHTML=`<b>${esc(tag)}</b>${esc(txt)}`}
+function play(){
+ clearTimeout(timer);const tgt=target();
+ if(shown>tgt){shown=tgt;auto=false;paint();return}
+ if(shown===tgt){paint();if(auto&&step<el.sub.length-1){timer=setTimeout(()=>{step++;render()},reduce?0:500)}else auto=false;return}
+ shown++;paint();timer=setTimeout(play,reduce?0:shown===1?300:750)}
+$('fillAll').onclick=()=>{step=0;shown=0;auto=true;render()};
+$('replay').onclick=()=>{clearTimeout(timer);auto=false;shown=el.sub.slice(0,step).reduce((t,[,e])=>t+e,0);paint();timer=setTimeout(play,300)};
+
+function setEl(i){
+ el=EL[i];step=0;build();
+ document.querySelectorAll('#els button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+ const hasP=el.sub.some(([k,e])=>k[1]==='p'&&e<6);
+ $('legend').innerHTML=el.sub.map(([k],j)=>`<span data-l="${j}"><i style="background:${css(k)}"></i>${k}</span>`).join('')+(hasP?`<span data-l="${el.sub.length-1}"><i class="ghost"></i>empty p orbital</span>`:'');
+ $('steps').innerHTML=el.sub.map(([k],j)=>`<button data-s="${j}" aria-pressed="false" style="color:${css(k)}">${k}</button>`).join('');
+ document.querySelectorAll('#steps button').forEach(b=>b.onclick=()=>{step=+b.dataset.s;render()});
+ $('cfg').innerHTML=el.sub.map(([k,e],j)=>`<span data-l="${j}">${k}<sup>${e}</sup></span>`).join('');
+ $('ladder').innerHTML=el.sub.map(([k],j)=>{const nb=k[1]==='s'?1:3;
+  return `<div class="lvl"><b style="color:${css(k)}">${k}</b><div class="boxes">${Array.from({length:nb},(_,b)=>`<div class="box" id="bx-${j}-${b}" data-l="${j}" data-k="${k}" style="--glow:rgba(${COL[k]},.35)"><span class="u">↑</span><span class="d">↓</span></div>`).join('')}</div></div>`}).reverse().join('');
+ seq=[];el.sub.forEach(([k,e],j)=>{const nb=k[1]==='s'?1:3;for(let x=0;x<e;x++)seq.push({l:j,k,b:x%nb,slot:x<nb?'u':'d',first:x===0,p:nb===3,fullP:x===nb})});
+ clearTimeout(timer);shown=0;auto=false;
+ const mx=Math.max(...Object.values(el.r));
+ $('dist').innerHTML=el.sub.map(([k],j)=>`<div class="row"><b style="color:${css(k)}">${k}</b><div class="track"><div class="bar" data-l="${j}" data-w="${(el.r[k]/mx*100).toFixed(1)}" style="background:${css(k)}"></div></div><span class="val" data-l="${j}">${esc(pm(el.r[k]))}</span></div>`).join('');
+ $('distHint').textContent=`Calculated average distances for ${el.n} (1 pm = 10⁻¹² m). The energy level number has the biggest effect on distance; within a level, s and p differ in shape and energy.`;
+ render()}
+
+$('els').innerHTML=EL.map((e,i)=>`<button aria-pressed="false" data-i="${i}" title="${e.n}"><span class="z">${e.Z}</span><b>${e.s}</b><small>${e.n}</small></button>`).join('');
+document.querySelectorAll('#els button').forEach(b=>b.onclick=()=>setEl(+b.dataset.i));
+$('next').onclick=()=>{if(step<el.sub.length-1){step++;render()}};
+$('back').onclick=()=>{if(step>0){step--;render()}};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('back').click()});
+setEl(5);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
